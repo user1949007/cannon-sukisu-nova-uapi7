@@ -3,7 +3,7 @@
 to UAPI 7, crown the 35198 UAPI-7 manager APK, and make allowlist persistence
 synchronous. Idempotent.
 """
-import sys, os
+import sys, os, re
 
 KROOT = sys.argv[1].rstrip('/')
 ROOT = os.path.join(KROOT, 'drivers/kernelsu')
@@ -70,21 +70,22 @@ struct ksu_uid_policy_event {
 # ------------------------------------------------- 2. 35198 manager signature
 p = 'Makefile'
 s = rd(p)
-if '052a6a9d272dcc3396fb6e2c3c9a945a54c2d96edb700523abb5128983210cd0' not in s:
-    assert 'KSU_EXPECTED_SIZE := 0x35c' in s, 'Makefile size anchor missing'
-    assert 'KSU_EXPECTED_HASH := 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef' in s, 'Makefile hash anchor missing'
-    s = s.replace('KSU_EXPECTED_SIZE := 0x35c', 'KSU_EXPECTED_SIZE := 0x10c')
-    s = s.replace('KSU_EXPECTED_HASH := 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef',
-                  'KSU_EXPECTED_HASH := 052a6a9d272dcc3396fb6e2c3c9a945a54c2d96edb700523abb5128983210cd0')
+CORRECT_HASH = '6c1b283d121d34c3a4b7e76eb395bc928720e36f5794054f4bb663059ec63d9d'
+if CORRECT_HASH not in s:
+    # accept either pristine builtin-new (0x35c/947ae944) or the earlier wrong
+    # 0x10c/052a6a9d backfill, and normalize to the real 35198 APK signature.
+    s = re.sub(r'KSU_EXPECTED_SIZE := (0x35c|0x10c)',
+               'KSU_EXPECTED_SIZE := 0x374', s)
+    s = re.sub(r'KSU_EXPECTED_HASH := [0-9a-f]{64}',
+               'KSU_EXPECTED_HASH := ' + CORRECT_HASH, s)
     wr(p, s)
-    print('[uapi7] Makefile: 35198 manager hash 0x10c/052a6a9d')
+    print('[uapi7] Makefile: 35198 real cert 0x374/6c1b283d')
 
 # strip any accidental inline comment on KSU_EXPECTED_SIZE (Makefile passes it
 # verbatim to -DEXPECTED_SIZE=..., which clang would parse as extra filenames)
 s = rd(p)
 if '/* KSU_UAPI7_CANNON: 35198 */' in s:
-    s = s.replace('KSU_EXPECTED_SIZE := 0x10c /* KSU_UAPI7_CANNON: 35198 */',
-                  'KSU_EXPECTED_SIZE := 0x10c')
+    s = re.sub(r'(KSU_EXPECTED_SIZE := 0x374)\s*/\*[^*]*\*/', r'\1', s)
     wr(p, s)
     print('[uapi7] Makefile: stripped inline comment from KSU_EXPECTED_SIZE')
 

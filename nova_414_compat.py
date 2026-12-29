@@ -119,16 +119,16 @@ if 'cannon414' not in s:
     print('[compat] sucompat.c: asm/pgtable.h')
 
 # --------------------------------------------------- 5. Kbuild: hash + compat
-# Use the SukiSU-Nova 35198 (UAPI 7) manager APK signature (cert DER 268=0x10c,
-# sha256 052a6a9d...) so the kernel crowns our manager. Also add -include of
+# Use the SukiSU-Nova 35198 (UAPI 7) manager APK signature (cert DER 884=0x374,
+# sha256 6c1b283d...) so the kernel crowns our manager. Also add -include of
 # kernel_compat.h? No: each .c includes it via klog/ksu.h chain; instead add
 # global -include so the shims are visible everywhere.
 p = 'Kbuild'
 s = rd(p)
 if 'cannon414' not in s:
-    s = s.replace('KSU_EXPECTED_SIZE ?= 0x35c', 'KSU_EXPECTED_SIZE ?= 0x10c')
+    s = s.replace('KSU_EXPECTED_SIZE ?= 0x35c', 'KSU_EXPECTED_SIZE ?= 0x374')
     s = s.replace('KSU_EXPECTED_HASH ?= 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef',
-                  'KSU_EXPECTED_HASH ?= 052a6a9d272dcc3396fb6e2c3c9a945a54c2d96edb700523abb5128983210cd0')
+                  'KSU_EXPECTED_HASH ?= 6c1b283d121d34c3a4b7e76eb395bc928720e36f5794054f4bb663059ec63d9d')
     # Force 4.14 cacheflush selection (4.14 has __flush_dcache_area)
     s += '''
 # cannon414: global shim header so all translation units see 4.14 compat defs
