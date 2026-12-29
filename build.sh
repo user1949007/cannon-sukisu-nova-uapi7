@@ -194,8 +194,25 @@ diff -u "$ROOT/stock.config" "$OUT/.config" | grep -E '^[+-][^+-]' > "$OUT/confi
 echo "   config delta vs stock ($(wc -l < "$OUT/config.diff" | tr -d ' ') lines):"
 sed 's/^/     /' "$OUT/config.diff"
 
-echo "== 5. build Image.gz-dtb (stock config, clang 9.0.3 + ld.lld, LTO+CFI ON)"
+echo "== 4b. compile drivers/kernelsu with -k to collect ALL 4.14 errors in one pass"
 export PATH="$CLANG_DIR/bin:$PATH"
+set +e
+make -k O="$OUT" ARCH=arm64 \
+  CC=clang CLANG_TRIPLE=${CROSS} CROSS_COMPILE=${CROSS} \
+  HOSTCC=gcc HOSTCXX=g++ LD=ld.lld \
+  KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=c4-miui-ota-bd094.bj \
+  KBUILD_BUILD_TIMESTAMP="$BUILD_TS" \
+  -j"$JOBS" drivers/kernelsu/ 2>&1 | tee "$OUT/ksu_build.log"
+KSU_RC=${PIPESTATUS[0]}
+set -e
+if [ "$KSU_RC" != "0" ]; then
+  echo "--- ALL KSU COMPILE ERRORS ($(grep -c 'error:' "$OUT/ksu_build.log") total) ---"
+  grep -n "error:" "$OUT/ksu_build.log" | head -150
+  exit 1
+fi
+echo "   drivers/kernelsu/ all objects compiled cleanly"
+
+echo "== 5. build Image.gz-dtb (stock config, clang 9.0.3 + ld.lld, LTO+CFI ON)"
 make O="$OUT" ARCH=arm64 \
   CC=clang CLANG_TRIPLE=${CROSS} CROSS_COMPILE=${CROSS} \
   HOSTCC=gcc HOSTCXX=g++ LD=ld.lld \

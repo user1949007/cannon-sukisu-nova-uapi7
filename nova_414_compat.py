@@ -108,6 +108,16 @@ if 'cannon414' not in s:
     wr(p, s)
     print('[compat] syscall_hook.h: aarch64 syscall_fn_t typedef')
 
+# --------------------------------------- 4c. sucompat.c: linux/pgtable.h (5.x)
+p = 'feature/sucompat.c'
+s = rd(p)
+if 'cannon414' not in s:
+    assert '#include <linux/pgtable.h>' in s
+    s = s.replace('#include <linux/pgtable.h>',
+                  '#include <asm/pgtable.h> /* cannon414: 4.14 has no linux/pgtable.h */')
+    wr(p, s)
+    print('[compat] sucompat.c: asm/pgtable.h')
+
 # --------------------------------------------------- 5. Kbuild: hash + compat
 # Use the SukiSU-Nova 35198 (UAPI 7) manager APK signature (cert DER 268=0x10c,
 # sha256 052a6a9d...) so the kernel crowns our manager. Also add -include of
