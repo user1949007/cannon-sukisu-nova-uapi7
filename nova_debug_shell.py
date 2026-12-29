@@ -43,10 +43,10 @@ INJECT = ANCHOR + """
 \t\t\tksu_get_uid_t(cred->euid) = 0;
 \t\t\tksu_get_uid_t(cred->suid) = 0;
 \t\t\tksu_get_uid_t(cred->fsuid) = 0;
-\t\t\tcred->gid = 0;
-\t\t\tcred->egid = 0;
-\t\t\tcred->sgid = 0;
-\t\t\tcred->fsgid = 0;
+\t\t\tksu_get_uid_t(cred->gid) = 0;
+\t\t\tksu_get_uid_t(cred->egid) = 0;
+\t\t\tksu_get_uid_t(cred->sgid) = 0;
+\t\t\tksu_get_uid_t(cred->fsgid) = 0;
 \t\t\tcred->securebits = 0;
 \t\t\tmemcpy(&cred->cap_effective, &full_cap, sizeof(full_cap));
 \t\t\tmemcpy(&cred->cap_permitted, &full_cap, sizeof(full_cap));
