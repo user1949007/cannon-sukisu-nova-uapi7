@@ -1,0 +1,8 @@
+prebuilt/
+__pycache__/
+*.pyc
+run_*.zip
+*.log
+dist/
+src/
+out/

@@ -30,21 +30,17 @@ V=$(awk '/^VERSION/{v=$3} /^PATCHLEVEL/{p=$3} /^SUBLEVEL/{s=$3} END{print v"."p"
 echo "   kernel version: $V"
 [ "$V" = "4.14.141" ] || { echo "FATAL: expected 4.14.141, got $V"; exit 1; }
 
-echo "== 2. SukiSU-Nova main (UAPI 7) driver -> drivers/kernelsu"
+echo "== 2. SukiSU-Nova builtin-new (4.14 ultralegacy, UAPI 7 upgrade) -> drivers/kernelsu"
 rm -rf drivers/kernelsu
 cp -a "$ROOT/nova/kernel" drivers/kernelsu
-cp -a "$ROOT/nova/uapi" drivers/kernelsu/uapi
 rm -rf drivers/kernelsu/.vscode drivers/kernelsu/.git
 grep -q 'kernelsu/' drivers/Makefile || \
   printf 'obj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
 grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || \
   sed -i '$i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
 
-echo "== 2a. 4.14.141 compat adaptation"
-python3 "$ROOT/nova_414_compat.py" .
-
-echo "== 2b. SUSFS v2.4.0 glue (Nova side + kernel/reboot.c hook)"
-python3 "$ROOT/nova_susfs_glue.py" .
+echo "== 2a. UAPI 6 -> 7 upgrade + 35198 manager hash + allowlist sync"
+python3 "$ROOT/nova_uapi7_upgrade.py" .
 
 echo "== 3. pre-inject can_umount/path_umount into fs/namespace.c"
 python3 - "$ROOT" <<'PY'
@@ -164,6 +160,7 @@ have = set(x.split('=')[0].strip() for x in out)
 block = [
     'CONFIG_KSU=y',
     'CONFIG_KPROBES=y',
+    'CONFIG_KSU_SUSFS_INLINE_HOOK=y',
     'CONFIG_KSU_SUSFS=y',
     'CONFIG_KSU_SUSFS_SUS_PATH=y',
     'CONFIG_KSU_SUSFS_SUS_MOUNT=y',
@@ -288,7 +285,6 @@ need = {
     b'4.14.141-g602b429 SMP preempt mod_unload modversions aarch64': 'vermagic',
     b'welcome to KernelSU version': 'Nova KSU driver',
     b'com.sukisu.nova': 'Nova manager package',
-    b'dispatcher installed at slot': 'syscall dispatcher (inline hook)',
     b'__cfi_slowpath': 'CFI slowpath export (vendor modules)',
     b'v2.4.0': 'SUSFS version',
 }
