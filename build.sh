@@ -42,6 +42,9 @@ grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || \
 echo "== 2a. UAPI 6 -> 7 upgrade + 35198 manager hash + allowlist sync"
 python3 "$ROOT/nova_uapi7_upgrade.py" .
 
+echo "== 2b. lazy manager identification (cold-boot seccomp/fd fix)"
+python3 "$ROOT/nova_manager_lazy.py" .
+
 echo "== 3. pre-inject can_umount/path_umount into fs/namespace.c"
 python3 - "$ROOT" <<'PY'
 import sys, os
