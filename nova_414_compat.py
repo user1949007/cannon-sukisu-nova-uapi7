@@ -5,7 +5,8 @@ Idempotent. Every edit is guarded by a marker and asserts its anchor.
 """
 import sys, os, re
 
-ROOT = sys.argv[1].rstrip('/')
+KROOT = sys.argv[1].rstrip('/')
+ROOT = os.path.join(KROOT, 'drivers/kernelsu')
 
 
 def rd(p):
@@ -19,7 +20,7 @@ def wr(p, s):
 # ------------------------------------------------------------------ 1. arch.h
 # 4.14.141 uses sys_reboot / sys_read / sys_execve / sys_newfstat (SyS_ alias),
 # not the 4.17+ __arm64_sys_* naming.
-p = 'kernel/include/arch.h'
+p = 'include/arch.h'
 s = rd(p)
 if 'cannon414' not in s:
     for a, b in [('__arm64_sys_reboot', 'sys_reboot'),
@@ -37,7 +38,7 @@ if 'cannon414' not in s:
 # ----------------------------------------------------------------- 2. util.h
 # KSU_SYS_PREFIX(name) must be sys_##name on 4.14, and avc_has_perm on 4.14
 # takes (ssid, tsid, ...) without the &selinux_state first argument.
-p = 'kernel/include/util.h'
+p = 'include/util.h'
 s = rd(p)
 if 'cannon414' not in s:
     assert '#define KSU_SYS_PREFIX(name) __arm64_sys_##name' in s
@@ -51,7 +52,7 @@ if 'cannon414' not in s:
 
 # --------------------------------------------------------- 3. kernel_compat.h
 # 4.14.141 lacks copy_from_user_nofault, strscpy_pad, kvcalloc, TWA_RESUME.
-p = 'kernel/kernel_compat.h'
+p = 'kernel_compat.h'
 s = rd(p)
 if 'cannon414' not in s:
     shim = '''
@@ -78,14 +79,14 @@ static inline long ksu_copy_from_user_nofault(void *to, const void __user *from,
 #define copy_from_user_nofault ksu_copy_from_user_nofault
 #define copy_to_kernel_nofault copy_to_user_nofault
 '''
-    tail = '#endif // #ifndef __KSU_H_KERNEL_COMPAT'
-    assert tail in s, 'kernel_compat.h endif missing'
-    s = s.replace(tail, shim + tail, 1)
+    tail = '\n#endif\n'
+    assert s.endswith(tail), 'kernel_compat.h endif missing'
+    s = s[:-len(tail)] + '\n' + shim + tail
     wr(p, s)
     print('[compat] kernel_compat.h: TWA_RESUME / kvcalloc / strscpy_pad / nofault')
 
 # --------------------------------------------- 4. syscall_hook.c (ni_syscall)
-p = 'kernel/hook/arm64/syscall_hook.c'
+p = 'hook/arm64/syscall_hook.c'
 s = rd(p)
 if 'cannon414' not in s:
     assert '"__arm64_sys_ni_syscall"' in s
@@ -98,7 +99,7 @@ if 'cannon414' not in s:
 # sha256 052a6a9d...) so the kernel crowns our manager. Also add -include of
 # kernel_compat.h? No: each .c includes it via klog/ksu.h chain; instead add
 # global -include so the shims are visible everywhere.
-p = 'kernel/Kbuild'
+p = 'Kbuild'
 s = rd(p)
 if 'cannon414' not in s:
     s = s.replace('KSU_EXPECTED_SIZE ?= 0x35c', 'KSU_EXPECTED_SIZE ?= 0x10c')
@@ -135,6 +136,6 @@ shim = '''/* cannon414: global 4.14 compat shim for SukiSU-Nova main driver */
 #endif
 #endif
 '''
-wr('kernel/kernel_compat_shim.h', shim)
+wr('kernel_compat_shim.h', shim)
 
 print('[compat] SukiSU-Nova 4.14.141 adaptation done')
