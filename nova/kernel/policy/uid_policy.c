@@ -1,7 +1,7 @@
 // unity build: kernel_includes.h, uapi/supercall.h, policy/allowlist.h,
-// policy/uid_policy.h are already included by ksu.c
+// policy/uid_policy.h are already included by ksu.c.
+// ksu_uid_policy_mutex is defined once in allowlist.c (via nova_uid_policy.py).
 
-DEFINE_MUTEX(ksu_uid_policy_mutex);
 static atomic64_t policy_generation = ATOMIC64_INIT(1);
 static DECLARE_WAIT_QUEUE_HEAD(policy_wait);
 
