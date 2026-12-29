@@ -145,17 +145,63 @@ shim = '''/* cannon414: global 4.14 compat shim for SukiSU-Nova main driver */
 #define __KSU_CANNON414_SHIM_H
 #include <linux/version.h>
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+#include <linux/types.h>
+#include <linux/errno.h>
+#include <linux/string.h>
+#include <linux/kernel.h>
+#include <linux/printk.h>
+#include <linux/sched.h>
+#include <linux/sched/task.h>
+#include <linux/uaccess.h>
+#include <asm/uaccess.h>
+#include <linux/poll.h>
+#include <uapi/linux/eventpoll.h>
+
 #ifndef TWA_RESUME
 #define TWA_RESUME true
 #endif
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 16, 0) && !defined(kvcalloc)
 #define kvcalloc(n, size, flags) kvmalloc_array((n), (size), (flags) | __GFP_ZERO)
 #endif
+#ifndef __poll_t
+#define __poll_t unsigned int
+#endif
+#ifndef fallthrough
+#define fallthrough do { } while (0)
+#endif
 #ifndef copy_from_user_nofault
 #define copy_from_user_nofault(to, from, count) raw_copy_from_user((to), (from), (count))
 #endif
 #ifndef copy_to_kernel_nofault
 #define copy_to_kernel_nofault(to, from, count) raw_copy_to_user((to), (from), (count))
+#endif
+#ifndef copy_to_user_nofault
+#define copy_to_user_nofault(to, from, count) raw_copy_to_user((to), (from), (count))
+#endif
+#ifndef strncpy_from_user_nofault
+#define strncpy_from_user_nofault(to, from, count) strncpy_from_user((to), (from), (count))
+#endif
+#ifndef strscpy_pad
+static inline ssize_t ksu414_strscpy_pad(char *dst, const char *src, size_t count)
+{
+    size_t len;
+    if (!count) return -E2BIG;
+    len = strnlen(src, count);
+    if (len == count) { memcpy(dst, src, count); return -E2BIG; }
+    memcpy(dst, src, len + 1);
+    memset(dst + len + 1, 0, count - len - 1);
+    return (ssize_t)len;
+}
+#define strscpy_pad ksu414_strscpy_pad
+#endif
+#ifndef __flush_icache_range
+#define __flush_icache_range(s, e) flush_icache_range((s), (e))
+#endif
+#ifndef __pte_to_phys
+#define __pte_to_phys(pte) PFN_PHYS(pte_pfn(pte))
+#endif
+#ifndef SECCOMP_ARCH_NATIVE_NR
+#define SECCOMP_ARCH_NATIVE_NR 2
 #endif
 /* 4.14 has no symbol namespace imports */
 #ifndef MODULE_IMPORT_NS
@@ -165,5 +211,52 @@ shim = '''/* cannon414: global 4.14 compat shim for SukiSU-Nova main driver */
 #endif
 '''
 wr('kernel_compat_shim.h', shim)
+
+# ---------------------------------------- 6. header path relocations for 4.14
+for path, old, new in [
+    ('sulog/event.c', '#include <linux/minmax.h>', '#include <linux/kernel.h> /* cannon414 */'),
+    ('infra/su_mount_ns.c', '#include <uapi/linux/mount.h>', '#include <linux/mount.h> /* cannon414 */'),
+]:
+    s = rd(path)
+    if old in s:
+        s = s.replace(old, new)
+        wr(path, s)
+        print('[compat] %s: %s -> %s' % (path, old, new))
+
+# cpu_spoof.c: 4.14 has no <vdso/datapage.h> / struct vdso_time_data; the whole
+# vDSO clock rewrite is a 5.x+ feature. Replace with a safe no-op stub that still
+# exports ksu_extension_cpu_spoof_io so extension.c links cleanly.
+p = 'extension/cpu_spoof.c'
+s = rd(p)
+if 'cannon414' not in s:
+    wr(p, '''/* cannon414: 4.14 has no vDSO datapage; cpu_spoof is a safe no-op */
+#include <linux/errno.h>
+#include "cpu_spoof.h"
+int ksu_extension_cpu_spoof_io(u32 id, void __user *raw)
+{
+    return -EOPNOTSUPP;
+}
+''')
+    print('[compat] cpu_spoof.c: 4.14 no-op stub')
+
+# ---------------------------------------- 7. access_ok 3-arg on 4.14 (kpm.c)
+p = 'extension/kpm/kpm.c'
+s = rd(p)
+if 'cannon414' not in s:
+    old = 'if (!access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result))) return -EFAULT;'
+    assert old in s, 'kpm.c access_ok anchor missing'
+    s = s.replace(old, 'if (!access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result))) return -EFAULT; /* cannon414 */')
+    wr(p, s)
+    print('[compat] kpm.c: access_ok 3-arg (VERIFY_WRITE)')
+
+# ---------------------------------------- 8. avc_spoof.c: pr_info_ratelimited on 4.14
+p = 'feature/avc_spoof.c'
+s = rd(p)
+if 'cannon414' not in s:
+    old = 'pr_info_ratelimited("avc_spoof: replace tsid %u with %u\\n", *tsid, priv_app_sid);'
+    assert old in s, 'avc_spoof.c ratelimited anchor missing'
+    s = s.replace(old, 'pr_info("avc_spoof: replace tsid %u with %u\\n", *tsid, priv_app_sid); /* cannon414 */')
+    wr(p, s)
+    print('[compat] avc_spoof.c: pr_info instead of pr_info_ratelimited')
 
 print('[compat] SukiSU-Nova 4.14.141 adaptation done')

@@ -194,6 +194,12 @@ diff -u "$ROOT/stock.config" "$OUT/.config" | grep -E '^[+-][^+-]' > "$OUT/confi
 echo "   config delta vs stock ($(wc -l < "$OUT/config.diff" | tr -d ' ') lines):"
 sed 's/^/     /' "$OUT/config.diff"
 
+echo "== 4a. generate SELinux flask.h / av_permissions.h (build-time headers needed by KSU selinux headers)"
+mkdir -p "$OUT/security/selinux"
+gcc -I"$SRC/security/selinux/include" "$SRC/scripts/selinux/genheaders/genheaders.c" -o "$OUT/genheaders"
+"$OUT/genheaders" "$OUT/security/selinux/flask.h" "$OUT/security/selinux/av_permissions.h"
+ls -l "$OUT/security/selinux/flask.h" "$OUT/security/selinux/av_permissions.h"
+
 echo "== 4b. compile drivers/kernelsu with -k to collect ALL 4.14 errors in one pass"
 export PATH="$CLANG_DIR/bin:$PATH"
 set +e
