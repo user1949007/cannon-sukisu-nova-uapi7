@@ -158,6 +158,9 @@ python3 "$ROOT/nova_execve_hook.py" .
 echo "== 3k. inject controlled shell debug root magic (uid 2000 only, no persistence)"
 python3 "$ROOT/nova_debug_shell.py" .
 
+echo "== 3l. port UAPI 7 UID policy event-fd/snapshot ioctls (Zygisk Next 1.5.4)"
+python3 "$ROOT/nova_uid_policy.py" .
+
 echo "== 4. config: exact stock MIUI .config (+ KSU/SUSFS), keep stock LTO+CFI"
 cp "$ROOT/stock.config" "$OUT/.config"
 python3 - "$OUT/.config" "$LOCALVER" <<'PY'
