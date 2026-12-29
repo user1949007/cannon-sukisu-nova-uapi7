@@ -143,6 +143,9 @@ if bad:
 print('   susfs kernel patch verified (%d anchors)' % len(need))
 PY
 
+echo "== 3g. inject ksu_handle_setresuid inline hook into kernel/sys.c"
+python3 "$ROOT/nova_setresuid_hook.py" .
+
 echo "== 4. config: exact stock MIUI .config (+ KSU/SUSFS), keep stock LTO+CFI"
 cp "$ROOT/stock.config" "$OUT/.config"
 python3 - "$OUT/.config" "$LOCALVER" <<'PY'
