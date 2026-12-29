@@ -8,6 +8,7 @@ ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/out}
 SRC=${SRC:-$ROOT/src}
 CLANG_DIR=${CLANG_DIR:-/opt/clang}
+export PATH="$CLANG_DIR/bin:$PATH"
 JOBS=${JOBS:-$(nproc)}
 CROSS=${CROSS:-aarch64-linux-gnu-}
 LOCALVER=${LOCALVER:--g602b429}

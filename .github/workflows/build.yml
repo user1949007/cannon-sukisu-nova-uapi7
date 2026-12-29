@@ -27,8 +27,18 @@ jobs:
       - name: Fetch Android clang 9.0.3 (r353983c)
         run: |
           ln -sf /usr/bin/python2 /usr/bin/python
-          wget -q -O /tmp/clang.tgz \
-            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android10-release/clang-r353983c.tar.gz"
+          URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android10-release/clang-r353983c.tar.gz"
+          OK=0
+          for i in 1 2 3 4 5 6 7 8; do
+            rm -f /tmp/clang.tgz
+            if curl -fL --connect-timeout 30 --max-time 600 -o /tmp/clang.tgz "$URL" \
+               && [ -s /tmp/clang.tgz ] && tar tzf /tmp/clang.tgz >/dev/null 2>&1; then
+              OK=1; break
+            fi
+            echo "clang fetch attempt $i failed, backing off..."
+            sleep $((i * 5))
+          done
+          [ "$OK" = "1" ] || { echo "FATAL: clang download failed after 8 attempts"; exit 1; }
           mkdir -p /opt/clang
           tar xzf /tmp/clang.tgz -C /opt/clang
           /opt/clang/bin/clang --version
@@ -42,7 +52,11 @@ jobs:
 
       - name: Build kernel + repack boot.img
         shell: bash
-        run: bash build.sh
+        run: |
+          set -o pipefail
+          export PATH=/opt/clang/bin:$PATH
+          export CLANG_DIR=/opt/clang
+          bash build.sh 2>&1 | tee build.log
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
