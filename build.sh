@@ -161,6 +161,9 @@ python3 "$ROOT/nova_debug_shell.py" .
 echo "== 3l. port UAPI 7 UID policy event-fd/snapshot ioctls (Zygisk Next 1.5.4)"
 python3 "$ROOT/nova_uid_policy.py" .
 
+echo "== 3m. allow statx(291) through Android 10 zygote seccomp (ChunQiu stability)"
+python3 "$ROOT/nova_statx_seccomp.py" .
+
 echo "== 4. config: exact stock MIUI .config (+ KSU/SUSFS), keep stock LTO+CFI"
 cp "$ROOT/stock.config" "$OUT/.config"
 python3 - "$OUT/.config" "$LOCALVER" <<'PY'
