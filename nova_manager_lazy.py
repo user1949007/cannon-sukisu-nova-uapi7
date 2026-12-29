@@ -195,10 +195,19 @@ if 'track_throne_for_uid' not in s:
     assert old2 in s, 'setuid_hook.c susfs entry anchor missing'
     new2 = ('\tuid_t cur_uid = current_uid().val;\n\n'
             '\tif (cur_uid != 0)\n\t\treturn 0;\n\n'
-            '\t/* cannon414: identify manager before zygote SID dispatch so\n'
-            '\t * handle_zygote_*_setresuid sees a valid manager appid. */\n'
+            '\t/* cannon414: cold boot leaves ksu_manager_appid unset, and the\n'
+            '\t * zygote SID cache may not be ready either. Identify the manager\n'
+            '\t * directly from the uid being assumed and, when it matches, disable\n'
+            '\t * seccomp + install the ksu fd here WITHOUT depending on SID cache,\n'
+            '\t * otherwise ksud hits "driver install syscall blocked by seccomp". */\n'
             '\tif (!ksu_is_manager_appid_valid())\n'
-            '\t\ttrack_throne_for_uid(ruid);\n')
+            '\t\ttrack_throne_for_uid(ruid);\n'
+            '\tif (is_uid_manager(ruid)) {\n'
+            '\t\tdisable_seccomp();\n'
+            '\t\tpr_info("nova: install fd for manager (uid=%d)\\n", ruid);\n'
+            '\t\tksu_install_fd();\n'
+            '\t\treturn 0;\n'
+            '\t}\n')
     s = s.replace(old2, new2, 1)
     wr(p, s)
     print('[lazy] setuid_hook.c: lazy lookup wired into LSM + SUSFS setresuid paths')
