@@ -223,7 +223,28 @@ if 'ksu_get_uid_policy_snapshot' not in s:
 # ---- 4. dispatch.c: do_check_fastbootd + 3 ioctl handlers ----
 p = os.path.join(KROOT, "supercall", "dispatch.c")
 s = rd(p)
-if 'KSU_IOCTL_GET_UID_POLICY_EVENT_FD' not in s:
+if 'KSU_UAPI7_CANNON' in s:
+    # nova_uapi7_upgrade.py ran first and registered stub handlers, one of
+    # which returns -EOPNOTSUPP (errno 95) for GET_UID_POLICY_EVENT_FD.
+    # Rewire those table entries to the real UID policy implementation.
+    stub_fn = '''static int do_get_uid_policy_event_fd(void __user *arg)
+{
+\treturn -EOPNOTSUPP;
+}
+
+'''
+    assert stub_fn in s, 'dispatch EOPNOTSUPP stub anchor'
+    s = s.replace(stub_fn, '', 1)
+    s = s.replace('.handler = do_get_uid_policy_snapshot',
+                  '.handler = ksu_uid_policy_get_snapshot', 1)
+    s = s.replace('.handler = do_get_uid_policy_event_fd',
+                  '.handler = ksu_uid_policy_get_event_fd', 1)
+    s = s.replace(
+        '{ .cmd = KSU_IOCTL_CHECK_FASTBOOTD, .name = "CHECK_FASTBOOTD", .handler = do_check_fastbootd, .perm_check = always_allow }',
+        '{ .cmd = KSU_IOCTL_CHECK_FASTBOOTD, .name = "CHECK_FASTBOOTD", .handler = do_check_fastbootd, .perm_check = only_root }', 1)
+    wr(p, s)
+    print('[uid_policy] dispatch.c: rewired upgrade.py stubs -> real uid_policy handlers')
+elif 'KSU_IOCTL_GET_UID_POLICY_EVENT_FD' not in s:
     a = 'static int do_grant_root(void __user *arg)'
     assert s.count(a) == 1, 'dispatch head anchor'
     stub = '''static int do_check_fastbootd(void __user *arg)
