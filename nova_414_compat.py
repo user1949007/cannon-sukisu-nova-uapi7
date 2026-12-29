@@ -94,6 +94,20 @@ if 'cannon414' not in s:
     wr(p, s)
     print('[compat] arm64/syscall_hook.c: sys_ni_syscall')
 
+# ------------------------------------------- 4b. syscall_hook.h (aarch64 typedef)
+# Upstream only typedefs syscall_fn_t for x86_64 / riscv; arm64 dispatcher has
+# signature long (*)(const struct pt_regs *) on 4.14 as well.
+p = 'hook/syscall_hook.h'
+s = rd(p)
+if 'cannon414' not in s:
+    anchor = '#elif defined(__riscv)\ntypedef long (*syscall_fn_t)(const struct pt_regs *);\n#endif'
+    assert anchor in s, 'syscall_hook.h typedef anchor missing'
+    s = s.replace(anchor,
+                  '#elif defined(__riscv) || defined(__aarch64__) /* cannon414 */\n'
+                  'typedef long (*syscall_fn_t)(const struct pt_regs *);\n#endif')
+    wr(p, s)
+    print('[compat] syscall_hook.h: aarch64 syscall_fn_t typedef')
+
 # --------------------------------------------------- 5. Kbuild: hash + compat
 # Use the SukiSU-Nova 35198 (UAPI 7) manager APK signature (cert DER 268=0x10c,
 # sha256 052a6a9d...) so the kernel crowns our manager. Also add -include of
@@ -132,6 +146,10 @@ shim = '''/* cannon414: global 4.14 compat shim for SukiSU-Nova main driver */
 #endif
 #ifndef copy_to_kernel_nofault
 #define copy_to_kernel_nofault(to, from, count) raw_copy_to_user((to), (from), (count))
+#endif
+/* 4.14 has no symbol namespace imports */
+#ifndef MODULE_IMPORT_NS
+#define MODULE_IMPORT_NS(ns)
 #endif
 #endif
 #endif
