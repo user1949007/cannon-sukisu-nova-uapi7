@@ -149,6 +149,9 @@ python3 "$ROOT/nova_setresuid_hook.py" .
 echo "== 3h. inject ksu_handle_sys_reboot inline hook into kernel/reboot.c"
 python3 "$ROOT/nova_reboot_hook.py" .
 
+echo "== 3i. re-wire ksu_install_rc_hook -> apply_kernelsu_rules under SUSFS"
+python3 "$ROOT/nova_rc_hook.py" .
+
 echo "== 4. config: exact stock MIUI .config (+ KSU/SUSFS), keep stock LTO+CFI"
 cp "$ROOT/stock.config" "$OUT/.config"
 python3 - "$OUT/.config" "$LOCALVER" <<'PY'
