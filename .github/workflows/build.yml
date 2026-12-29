@@ -1,0 +1,72 @@
+name: build-cannon-sukisu-nova-uapi7
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ubuntu:20.04
+    steps:
+      - name: Checkout kit
+        uses: actions/checkout@v4
+
+      - name: Install build deps (Ubuntu 20.04)
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            git make bc bison flex libssl-dev gcc g++ ca-certificates curl \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu python3 python2 patch perl wget
+
+      - name: Fetch Android clang 9.0.3 (r353983c)
+        run: |
+          ln -sf /usr/bin/python2 /usr/bin/python
+          wget -q -O /tmp/clang.tgz \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android10-release/clang-r353983c.tar.gz"
+          mkdir -p /opt/clang
+          tar xzf /tmp/clang.tgz -C /opt/clang
+          /opt/clang/bin/clang --version
+
+      - name: Build kernel + repack boot.img
+        shell: bash
+        run: bash build.sh
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.0-uapi7-cannon
+          name: SukiSU-Nova UAPI 7 · 红米 Note 9 5G (cannon) 内核 4.14.141-g602b429
+          body: |
+            ## SukiSU-Nova UAPI 7 + SUSFS v2.4.0 · 红米 Note 9 5G (cannon)
+
+            | 文件 | 说明 |
+            | --- | --- |
+            | `boot_sukisu_nova_uapi7_cannon.img` | 完整 boot 镜像（fastboot 只刷 boot） |
+            | `SukiSU_Nova_v3.0.0_35198-arm64-v8a-release.apk` | 配套 UAPI 7 管理器（必须装这个，跟内核签名哈希匹配） |
+            | `vbmeta_disabled.img` | 如刷入后校验失败才需要 |
+            | `SHA256SUMS` | 校验值 |
+
+            ### 刷入步骤
+            ```bash
+            adb reboot bootloader
+            fastboot flash boot boot_sukisu_nova_uapi7_cannon.img
+            fastboot reboot
+            ```
+            开机后安装配套的 `SukiSU_Nova_v3.0.0_35198-arm64-v8a-release.apk` 授权 root。
+            要装 Zygisk Next 1.5.4（要求 UAPI 7）直接装即可。
+
+            ### 说明
+            - 内核驱动：SukiSU-Nova main (UAPI 7)，已适配 4.14.141
+            - 保留原厂 LTO+CFI+MODVERSIONS，vendor ko CRC 998/998 全匹配，WiFi/蓝牙/GPS/FM 正常
+            - SUSFS v2.4.0 全功能集成
+          files: |
+            dist/boot_sukisu_nova_uapi7_cannon.img
+            dist/vbmeta_disabled.img
+            dist/SHA256SUMS
+            prebuilt/SukiSU_Nova_v3.0.0_35198-arm64-v8a-release.apk
