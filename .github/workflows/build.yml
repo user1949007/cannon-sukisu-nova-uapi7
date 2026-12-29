@@ -33,6 +33,12 @@ jobs:
           tar xzf /tmp/clang.tgz -C /opt/clang
           /opt/clang/bin/clang --version
 
+      - name: Fetch UAPI 7 manager APK (SukiSU-Nova 35198)
+        run: |
+          curl -fL --retry 3 -o prebuilt/SukiSU_Nova_v3.0.0_35198-arm64-v8a-release.apk \
+            "https://github.com/TahnDz/SukiSU-Nova_Build/releases/download/auto-4d2be92/SukiSU_Nova_v3.0.0_35198-4d2be92-release.apk"
+          ls -lh prebuilt/
+
       - name: Build kernel + repack boot.img
         shell: bash
         run: bash build.sh
