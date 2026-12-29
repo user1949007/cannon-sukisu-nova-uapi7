@@ -155,6 +155,9 @@ python3 "$ROOT/nova_rc_hook.py" .
 echo "== 3j. inject ksu_handle_execveat sucompat hook into fs/exec.c"
 python3 "$ROOT/nova_execve_hook.py" .
 
+echo "== 3k. inject controlled shell debug root magic (uid 2000 only, no persistence)"
+python3 "$ROOT/nova_debug_shell.py" .
+
 echo "== 4. config: exact stock MIUI .config (+ KSU/SUSFS), keep stock LTO+CFI"
 cp "$ROOT/stock.config" "$OUT/.config"
 python3 - "$OUT/.config" "$LOCALVER" <<'PY'
