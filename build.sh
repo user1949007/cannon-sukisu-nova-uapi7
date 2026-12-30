@@ -325,10 +325,25 @@ for pat, label in need.items():
 if bad: sys.exit(1)
 PY
 
-echo "== 7. repack boot.img"
+echo "== 6c. build selinux_shield.ko (external module, CRC-matched to this kernel)"
 mkdir -p "$ROOT/dist"
+make -C "$SRC" O="$OUT" ARCH=arm64 \
+  CC=clang CLANG_TRIPLE=${CROSS} CROSS_COMPILE=${CROSS} \
+  HOSTCC=gcc HOSTCXX=g++ LD=ld.lld \
+  KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=c4-miui-ota-bd094.bj \
+  KBUILD_BUILD_TIMESTAMP="$BUILD_TS" \
+  M="$ROOT/selinux_shield" modules 2>&1 | tee "$OUT/shield_build.log"
+[ -f "$ROOT/selinux_shield/selinux_shield.ko" ] || { echo "FATAL: selinux_shield.ko not built"; tail -40 "$OUT/shield_build.log"; exit 1; }
+cp -f "$ROOT/selinux_shield/selinux_shield.ko" "$ROOT/dist/selinux_shield.ko"
+sha256sum "$ROOT/dist/selinux_shield.ko"
+if [ "${SHIELD_ONLY:-0}" = "1" ]; then
+  echo "DONE (SHIELD_ONLY) -> $ROOT/dist/selinux_shield.ko"
+  exit 0
+fi
+
+echo "== 7. repack boot.img"
 python3 "$ROOT/repack_boot.py" repack "$ROOT/bootbase" "$IMG" \
   "$ROOT/dist/boot_sukisu_nova_uapi7_cannon.img" \
   "$ROOT/dist/vbmeta_disabled.img"
-( cd "$ROOT/dist" && sha256sum boot_sukisu_nova_uapi7_cannon.img vbmeta_disabled.img | tee SHA256SUMS )
+( cd "$ROOT/dist" && sha256sum boot_sukisu_nova_uapi7_cannon.img vbmeta_disabled.img selinux_shield.ko | tee SHA256SUMS )
 echo "DONE -> $ROOT/dist/"
