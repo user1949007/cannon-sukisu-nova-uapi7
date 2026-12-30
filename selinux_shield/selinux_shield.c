@@ -17,6 +17,7 @@
 #include <linux/printk.h>
 #include <linux/kprobes.h>
 #include <linux/ptrace.h>
+#include <asm/ptrace.h>
 #include <linux/string.h>
 
 MODULE_LICENSE("GPL v2");
@@ -32,6 +33,8 @@ module_param(debug_log, int, 0644);
 MODULE_PARM_DESC(debug_log, "log rewritten probes (default 0)");
 
 #define BENIGN_CTX "u:r:priv_app:s0"
+/* selinuxfs simple-transaction buffer capacity */
+#define TXN_LIMIT 4096
 
 static bool is_root_ctx(const char *s)
 {
@@ -48,16 +51,17 @@ static bool is_root_ctx(const char *s)
  */
 static int shield_access_pre(struct kprobe *p, struct pt_regs *regs)
 {
-	char *buf = (char *)PT_REGS_PARM2(regs);
-	size_t size = (size_t)PT_REGS_PARM3(regs);
+	/* arm64: x0=file, x1=buf, x2=size */
+	char *buf = (char *)regs->regs[1];
+	size_t size = (size_t)regs->regs[2];
 	char *sp1, *sp2;
 	char c1, c2, rep[160];
 	bool hit;
 
-	if (!enable || !buf || size < 8 || size > 4096)
+	if (!enable || !buf || size < 8 || size >= TXN_LIMIT)
 		return 0;
-	if (!memchr(buf, '\0', size))
-		return 0;
+	/* kernel simple-transaction buffer is NUL-terminated at buf[size] */
+	buf[size] = '\0';
 
 	sp1 = memchr(buf, ' ', size);
 	if (!sp1)
@@ -74,10 +78,10 @@ static int shield_access_pre(struct kprobe *p, struct pt_regs *regs)
 	if (hit) {
 		/* keep the original tclass tail verbatim */
 		snprintf(rep, sizeof(rep), "%s %s %s", BENIGN_CTX, BENIGN_CTX, sp2 + 1);
-		strncpy(buf, rep, size - 1);
-		buf[size - 1] = '\0';
+		strncpy(buf, rep, TXN_LIMIT - 1);
+		buf[TXN_LIMIT - 1] = '\0';
 		if (debug_log)
-			pr_info_ratelimited("selinux_shield: rewrote access probe (class %s)\n", sp2 + 1);
+			pr_info("selinux_shield: rewrote access probe (class %s)\n", sp2 + 1);
 	} else {
 		*sp1 = c1;
 		*sp2 = c2;
@@ -91,8 +95,9 @@ static int shield_access_pre(struct kprobe *p, struct pt_regs *regs)
  */
 static int shield_context_pre(struct kprobe *p, struct pt_regs *regs)
 {
-	char *buf = (char *)PT_REGS_PARM2(regs);
-	size_t size = (size_t)PT_REGS_PARM3(regs);
+	/* arm64: x0=file, x1=buf, x2=size */
+	char *buf = (char *)regs->regs[1];
+	size_t size = (size_t)regs->regs[2];
 
 	if (!enable || !buf || size < 4 || size > 4096)
 		return 0;
@@ -104,7 +109,7 @@ static int shield_context_pre(struct kprobe *p, struct pt_regs *regs)
 	strncpy(buf, BENIGN_CTX, size - 1);
 	buf[size - 1] = '\0';
 	if (debug_log)
-		pr_info_ratelimited("selinux_shield: rewrote context probe\n");
+		pr_info("selinux_shield: rewrote context probe\n");
 	return 0;
 }
 
