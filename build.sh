@@ -164,6 +164,9 @@ python3 "$ROOT/nova_uid_policy.py" .
 echo "== 3m. allow statx(291) through Android 10 zygote seccomp (ChunQiu stability)"
 python3 "$ROOT/nova_statx_seccomp.py" .
 
+echo "== 3n. integrate NoMount v2.4.1 VFS engine (CONFIG_NOMOUNT=y)"
+python3 "$ROOT/nova_nomount.py" .
+
 echo "== 4. config: exact stock MIUI .config (+ KSU/SUSFS), keep stock LTO+CFI"
 cp "$ROOT/stock.config" "$OUT/.config"
 python3 - "$OUT/.config" "$LOCALVER" <<'PY'
@@ -196,6 +199,8 @@ block = [
     'CONFIG_KSU_SUSFS_OPEN_REDIRECT=y',
     'CONFIG_KSU_SUSFS_SUS_MAP=y',
     'CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y',
+    'CONFIG_NOMOUNT=y',
+    'CONFIG_KEYS=y',
 ]
 for b in block:
     key = b.split('=')[0].replace('# ', '').strip()
