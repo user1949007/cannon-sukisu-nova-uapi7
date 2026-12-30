@@ -8,8 +8,9 @@
  * patching, CFI-safe, rmmod-able).  When userspace tries to fingerprint the
  * root-patched SELinux policy by querying a root domain (u:r:su:s0,
  * u:r:ksu:s0, magisk, kernelsu), the query context is rewritten in place to a
- * benign domain so the access decision reflects clean policy and leaks no
- * root footprint.  Ordinary system queries pass through untouched.
+ * benign domain using the kernel's own parse format, so the access decision
+ * reflects clean policy and leaks no root footprint.  Ordinary system queries
+ * pass through untouched.
  */
 #include <linux/init.h>
 #include <linux/module.h>
@@ -33,7 +34,7 @@ module_param(debug_log, int, 0644);
 MODULE_PARM_DESC(debug_log, "log rewritten probes (default 0)");
 
 #define BENIGN_CTX "u:r:priv_app:s0"
-/* selinuxfs simple-transaction buffer capacity */
+/* selinuxfs simple-transaction buffer capacity (SIMPLE_TRANSACTION_LIMIT) */
 #define TXN_LIMIT 4096
 
 static bool is_root_ctx(const char *s)
@@ -47,45 +48,29 @@ static bool is_root_ctx(const char *s)
  * sel_write_access(struct file *file, char *buf, size_t size)
  *   arm64: x0=file, x1=buf (kernel simple-transaction buffer, NUL-terminated),
  *          x2=size
- * buf format: "<scon> <tcon> <tclass>"
+ * Kernel parses buf with: sscanf(buf, "%s %s %hu", scon, tcon, &tclass)
+ * We mirror that exact parse so our rewrite never drifts from the kernel's.
  */
 static int shield_access_pre(struct kprobe *p, struct pt_regs *regs)
 {
-	/* arm64: x0=file, x1=buf, x2=size */
 	char *buf = (char *)regs->regs[1];
-	size_t size = (size_t)regs->regs[2];
-	char *sp1, *sp2;
-	char c1, c2, rep[160];
-	bool hit;
+	char scon[256], tcon[256], rep[160];
+	u16 tclass;
 
-	if (!enable || !buf || size < 8 || size >= TXN_LIMIT)
+	if (!enable || !buf)
 		return 0;
-	/* kernel simple-transaction buffer is NUL-terminated at buf[size] */
-	buf[size] = '\0';
-
-	sp1 = memchr(buf, ' ', size);
-	if (!sp1)
+	if (strnlen(buf, TXN_LIMIT) >= TXN_LIMIT)
 		return 0;
-	sp2 = memchr(sp1 + 1, ' ', size - (sp1 + 1 - buf));
-	if (!sp2)
+	if (sscanf(buf, "%255s %255s %hu", scon, tcon, &tclass) != 3)
+		return 0;
+	if (!is_root_ctx(scon) && !is_root_ctx(tcon))
 		return 0;
 
-	c1 = *sp1;
-	c2 = *sp2;
-	*sp1 = '\0';
-	*sp2 = '\0';
-	hit = is_root_ctx(buf) || is_root_ctx(sp1 + 1);
-	if (hit) {
-		/* keep the original tclass tail verbatim */
-		snprintf(rep, sizeof(rep), "%s %s %s", BENIGN_CTX, BENIGN_CTX, sp2 + 1);
-		strncpy(buf, rep, TXN_LIMIT - 1);
-		buf[TXN_LIMIT - 1] = '\0';
-		if (debug_log)
-			pr_info("selinux_shield: rewrote access probe (class %s)\n", sp2 + 1);
-	} else {
-		*sp1 = c1;
-		*sp2 = c2;
-	}
+	snprintf(rep, sizeof(rep), "%s %s %hu", BENIGN_CTX, BENIGN_CTX, tclass);
+	strncpy(buf, rep, TXN_LIMIT - 1);
+	buf[TXN_LIMIT - 1] = '\0';
+	if (debug_log)
+		pr_info("selinux_shield: rewrote access probe (class %u)\n", tclass);
 	return 0;
 }
 
@@ -95,19 +80,17 @@ static int shield_access_pre(struct kprobe *p, struct pt_regs *regs)
  */
 static int shield_context_pre(struct kprobe *p, struct pt_regs *regs)
 {
-	/* arm64: x0=file, x1=buf, x2=size */
 	char *buf = (char *)regs->regs[1];
-	size_t size = (size_t)regs->regs[2];
 
-	if (!enable || !buf || size < 4 || size > 4096)
+	if (!enable || !buf)
 		return 0;
-	if (!memchr(buf, '\0', size))
+	if (strnlen(buf, TXN_LIMIT) >= TXN_LIMIT)
 		return 0;
 	if (!is_root_ctx(buf))
 		return 0;
 
-	strncpy(buf, BENIGN_CTX, size - 1);
-	buf[size - 1] = '\0';
+	strncpy(buf, BENIGN_CTX, TXN_LIMIT - 1);
+	buf[TXN_LIMIT - 1] = '\0';
 	if (debug_log)
 		pr_info("selinux_shield: rewrote context probe\n");
 	return 0;
