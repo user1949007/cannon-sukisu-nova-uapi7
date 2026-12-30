@@ -89,5 +89,6 @@ jobs:
           files: |
             dist/boot_sukisu_nova_uapi7_cannon.img
             dist/vbmeta_disabled.img
+            dist/selinux_shield.ko
             dist/SHA256SUMS
             prebuilt/SukiSU_Nova_v3.0.0_35198-arm64-v8a-release.apk
