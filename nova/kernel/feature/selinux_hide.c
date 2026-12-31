@@ -397,7 +397,8 @@ try_again:
 
 page_ok:
 #ifdef CONFIG_KSU_SUSFS
-	// the kernel patch serves fake_status itself, no fops hijack needed
+	// keep the SUSFS-side flags consistent even though the 4.14 SUSFS patch
+	// only touches avc.c (it has no selinuxfs status/access hooks)
 	initialize_fake_status();
 	if (fake_status) {
 		if (ksu_fake_status_init_pending())
@@ -407,10 +408,13 @@ page_ok:
 	} else {
 		pr_warn("selinux_hide: fake status not ready, SUSFS status spoof disabled\n");
 	}
-#else
+#endif
+	// Always install the selinuxfs fops hijacks: /sys/fs/selinux/status must
+	// serve the fake status page, and /sys/fs/selinux/{context,access} writes
+	// must destroy app-UID probes for hidden types/rules.
+	pr_info("selinux_hide: installing selinuxfs fops hooks (status + transaction)\n");
 	ksu_init_hook_sel_handle_status_ops_open();
 	ksu_init_hook_transaction_ops_write();
-#endif
 
 	// selinux_setprocattr hook init is on lsm.
 	
