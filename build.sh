@@ -107,6 +107,20 @@ printf '%s' "$CONFIG_LOCALVERSION"
 SETLOCAL
 chmod +x scripts/setlocalversion
 
+echo "== 3d. exec-only mapping readable (add VM_READ when PROT_EXEC)"
+python3 - <<'PY'
+p = 'include/linux/mman.h'
+s = open(p).read()
+if '_calc_vm_trans(prot, PROT_EXEC,  VM_READ )' not in s:
+    old = '\t       _calc_vm_trans(prot, PROT_EXEC,  VM_EXEC) |\n'
+    assert old in s, 'mman.h anchor missing'
+    s = s.replace(old, old + '\t       _calc_vm_trans(prot, PROT_EXEC,  VM_READ ) |\n', 1)
+    open(p, 'w').write(s)
+    print('   include/linux/mman.h: PROT_EXEC now also sets VM_READ')
+else:
+    print('   include/linux/mman.h: already patched')
+PY
+
 echo "== 3e. SUSFS v2.4.0 kernel patch (+ 4.14.141 fixups)"
 if ! grep -q 'susfs_is_inode_sus_path' fs/namei.c; then
   set +e
